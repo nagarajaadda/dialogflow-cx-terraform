@@ -1,0 +1,27 @@
+provisioner "local-exec" {
+  command = <<-EOT
+    ACCESS_TOKEN=$(gcloud auth print-access-token)
+    export TOOLS_JSON='${jsonencode(local.existing_tools)}'
+    export DISPLAY_NAME='${each.value.displayName}'
+    export PAYLOAD='${jsonencode(each.value)}'
+
+    TOOLS_EXISTS=$(echo "$TOOLS_JSON" | jq -r --arg name "$DISPLAY_NAME" 'has($name)')
+
+    if [ "$TOOLS_EXISTS" = "true" ]; then
+      TOOLS_RESOURCE_NAME=$(echo "$TOOLS_JSON" | jq -r --arg name "$DISPLAY_NAME" '.[$name].name')
+      echo "Updating tool: $DISPLAY_NAME"
+      curl -X PATCH \
+        -H "Authorization: Bearer $ACCESS_TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "$PAYLOAD" \
+        "https://dialogflow.googleapis.com/v3/${TOOLS_RESOURCE_NAME}?updateMask=displayName,description&languageCode=en"
+    else
+      echo "Creating tool: $DISPLAY_NAME"
+      curl -X POST \
+        -H "Authorization: Bearer $ACCESS_TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "$PAYLOAD" \
+        "${local.api_base_url}/${local.agent_parent}/tools"
+    fi
+  EOT
+}
